@@ -1,0 +1,36 @@
+name: azahar-android-async
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    env:
+      API_LEVEL: 21
+      ANDROID_NDK_VERSION: 29.0.14206865
+      BUILD_DIR: build/android-arm64-v8a
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Aplicar parche de compilación asíncrona
+        run: git apply --check .github/async_shaders.patch && git apply .github/async_shaders.patch
+      - name: Instalar herramientas
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y llvm
+          echo "y" | ${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager "ndk;$ANDROID_NDK_VERSION" "cmake;3.30.3"
+      - name: Compilar
+        run: |
+          export NDK_ROOT=${ANDROID_SDK_ROOT}/ndk/$ANDROID_NDK_VERSION
+          ${ANDROID_SDK_ROOT}/cmake/3.30.3/bin/cmake -DENABLE_LIBRETRO=ON -DANDROID_PLATFORM=android-$API_LEVEL \
+            -DCMAKE_TOOLCHAIN_FILE=$NDK_ROOT/build/cmake/android.toolchain.cmake -DANDROID_STL=c++_static \
+            -DANDROID_ABI=arm64-v8a . -B $BUILD_DIR
+          ${ANDROID_SDK_ROOT}/cmake/3.30.3/bin/cmake --build $BUILD_DIR --target azahar_libretro --config Release -j $(nproc)
+          llvm-strip -s $BUILD_DIR/bin/Release/azahar_libretro.*
+          cp $BUILD_DIR/bin/Release/azahar_libretro_android.so libazahar_libretro.so 2>/dev/null || cp $BUILD_DIR/bin/Release/azahar_libretro.so libazahar_libretro.so
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libazahar_libretro
+          path: libazahar_libretro.so
